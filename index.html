@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Duck Slingshot - Voleur de Chapeaux</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #87CEEB; /* Couleur du ciel */
+            overflow: hidden;
+            font-family: Arial, sans-serif;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+            background: linear-gradient(to bottom, #87CEEB #A0E6FF);
+        }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            font-size: 24px;
+            font-weight: bold;
+            color: white;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui">CHAPEAUX VOLÉS : <span id="score">0</span></div>
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const scoreEl = document.getElementById("score");
+
+// Adapter le canvas à la taille de l'écran du S26 Ultra
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let score = 0;
+
+// Position du Lance-Pierre (Fronde)
+const fronde = { x: 100, y: canvas.height - 200, r: 30 };
+
+// Physique du Canard
+const canard = {
+    x: fronde.x,
+    y: fronde.y,
+    vx: 0,
+    vy: 0,
+    radius: 20,
+    isDragging: false,
+    enVol: false,
+    gravity: 0.4
+};
+
+// Position de l'Humain (La cible)
+let humain = {
+    x: canvas.width - 150,
+    y: canvas.height - 150,
+    width: 60,
+    height: 100,
+    aUnChapeau: true
+};
+
+// --- GESTION DU TACTILE (Écran du smartphone) ---
+
+function getTouchPos(e) {
+    let touch = e.touches[0];
+    return { x: touch.clientX, y: touch.clientY };
+}
+
+canvas.addEventListener("touchstart", (e) => {
+    let pos = getTouchPos(e);
+    // Vérifier si on touche le canard au départ
+    let dist = Math.hypot(pos.x - canard.x, pos.y - canard.y);
+    if (dist < 40 && !canard.enVol) {
+        canard.isDragging = true;
+    }
+});
+
+canvas.addEventListener("touchmove", (e) => {
+    if (!canard.isDragging) return;
+    let pos = getTouchPos(e);
+    
+    // Limiter la distance d'étirement de la fronde
+    let dist = Math.hypot(pos.x - fronde.x, pos.y - fronde.y);
+    if (dist < 100) {
+        canard.x = pos.x;
+        canard.y = pos.y;
+    } else {
+        let angle = Math.atan2(pos.y - fronde.y, pos.x - fronde.x);
+        canard.x = fronde.x + Math.cos(angle) * 100;
+        canard.y = fronde.y + Math.sin(angle) * 100;
+    }
+});
+
+canvas.addEventListener("touchend", () => {
+    if (!canard.isDragging) return;
+    canard.isDragging = false;
+    canard.enVol = true;
+
+    // Calcul de la force de propulsion (inversée par rapport à l'étirement)
+    canard.vx = (fronde.x - canard.x) * 0.15;
+    canard.vy = (fronde.y - canard.y) * 0.15;
+});
+
+// --- BOUCLE DE JEU (MISE À JOUR & DESSIN) ---
+
+function update() {
+    if (canard.enVol) {
+        // Appliquer la physique
+        canard.x += canard.vx;
+        canard.y += canard.vy;
+        canard.vy += canard.gravity; // Gravité
+
+        // Collision avec l'humain (la tête / le chapeau)
+        if (humain.aUnChapeau &&
+            canard.x > humain.x && canard.x < humain.x + humain.width &&
+            canard.y > humain.y - 30 && canard.y < humain.y + 20) {
+            
+            humain.aUnChapeau = false;
+            score++;
+            scoreEl.innerText = score;
+            
+            // Petit rebond comique après l'impact
+            canard.vy = -5;
+            canard.vx = -2;
+        }
+
+        // Réinitialiser si le canard sort de l'écran ou touche le sol
+        if (canard.y > canvas.height || canard.x > canvas.width || canard.x < 0) {
+            setTimeout(resetGame, 1000);
+        }
+    }
+}
+
+function resetGame() {
+    canard.x = fronde.x;
+    canard.y = fronde.y;
+    canard.vx = 0;
+    canard.vy = 0;
+    canard.enVol = false;
+    humain.aUnChapeau = true;
+    // Déplacer l'humain aléatoirement pour corser le jeu
+    humain.x = Math.random() * (canvas.width - 200) + 150;
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 1. Dessiner le sol (Herbe)
+    ctx.fillStyle = "#4CAF50";
+    ctx.fillRect(0, canvas.height - 100, canvas.width, 100);
+
+    // 2. Dessiner le Lance-Pierre
+    ctx.strokeStyle = "#8B4513";
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(fronde.x, fronde.y);
+    ctx.lineTo(fronde.x - 10, fronde.height - 100);
+    ctx.moveTo(fronde.x, fronde.y);
+    ctx.lineTo(fronde.x + 10, fronde.height - 100);
+    ctx.stroke();
+
+    // Ligne d'élastique pendant la visée
+    if (canard.isDragging) {
+        ctx.strokeStyle = "#FF5722";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(fronde.x, fronde.y);
+        ctx.lineTo(canard.x, canard.y);
+        ctx.stroke();
+    }
+
+    // 3. Dessiner l'Humain
+    ctx.fillStyle = "#3498db"; // Corps bleu
+    ctx.fillRect(humain.x, humain.y, humain.width, humain.height);
+    ctx.fillStyle = "#ffdbac"; // Tête rose/chair
+    ctx.beginPath();
+    ctx.arc(humain.x + humain.width/2, humain.y - 15, 20, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Dessiner son Chapeau (s'il ne l'a pas encore perdu)
+    if (humain.aUnChapeau) {
+        ctx.fillStyle = "#2c3e50"; // Chapeau Noir
+        ctx.fillRect(humain.x + 5, humain.y - 45, humain.width - 10, 15); // Haut
+        ctx.fillRect(humain.x - 5, humain.y - 33, humain.width + 10, 5);  // Rebords
+    }
+
+    // 4. Dessiner le CANARD 🦆
+    ctx.fillStyle = "#FFEB3B"; // Corps jaune
+    ctx.beginPath();
+    ctx.arc(canard.x, canard.y, canard.radius, 0, Math.PI * 2);
+    ctx.fill();
+    // Bec du canard
+    ctx.fillStyle = "#FF9800"; // Orange
+    ctx.beginPath();
+    ctx.moveTo(canard.x + 10, canard.y - 5);
+    ctx.lineTo(canard.x + 30, canard.y);
+    ctx.lineTo(canard.x + 10, canard.y + 10);
+    ctx.fill();
+    // Œil du canard
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+    ctx.arc(canard.x + 5, canard.y - 8, 3, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+// Lancer la boucle infinie du jeu
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+loop();
+</script>
+
+</body>
+</html>
